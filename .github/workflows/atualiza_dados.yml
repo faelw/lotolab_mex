@@ -28,12 +28,14 @@ jobs:
       - name: 🚀 Executar Script
         run: python scripts/atualiza_melate.py
 
-      - name: 💾 Commit e Push
+      - name: Commit e push dos dados
         run: |
           git config --global user.name "github-actions[bot]"
-          git config --global user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/historico_mexico.json data/resumo_tela_principal.json
-          
-          # Caso não existam novos concursos, evita que o workflow falhe por não ter arquivos novos pra "commitar"
-          git commit -m "🤖 Rotina: Atualiza resultados mais recentes do Melate" || exit 0
-          git push
+          git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "Sem mudanças nos dados."
+          else
+            git commit -m "Atualiza resultados $(date -u +'%Y-%m-%d %H:%M')"
+            git push
+          fi
