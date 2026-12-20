@@ -167,7 +167,7 @@ def linha_valida(valores, cfg):
 def coletar_modulo(mod_id, cfg):
     texto = baixar_texto(cfg["url"])
     leitor = csv.reader(io.StringIO(texto))
-    draws, ignoradas = {}, 0
+    draws, ignoradas, antiguas = {}, 0, 0
     for linha in leitor:
         if not linha:
             continue
@@ -184,7 +184,12 @@ def coletar_modulo(mod_id, cfg):
             continue
         valores = [inteiro(x) for x in linha[a:b]]
         if not linha_valida(valores, cfg):
-            ignoradas += 1
+            # Tris antigo (até ~2002) tinha 4 cifras: R5 vem vazio. Fica fora do
+            # módulo (as análises são por posição em 5 cifras), mas não é erro.
+            if mod_id == "tris" and valores[:4] and all(v is not None for v in valores[:4]) and valores[4] is None:
+                antiguas += 1
+            else:
+                ignoradas += 1
             continue
         extra = inteiro(linha[cfg["extra"]]) if cfg["extra"] is not None and len(linha) > cfg["extra"] else None
         bolsa = inteiro(linha[cfg["bolsa"]]) if cfg["bolsa"] is not None and len(linha) > cfg["bolsa"] else None
@@ -195,7 +200,8 @@ def coletar_modulo(mod_id, cfg):
             mult = None if m in ("", "NO", "0") else m
         draws[concurso] = [concurso, fecha, valores, extra, bolsa, mult]
     lista = [draws[k] for k in sorted(draws, reverse=True)]
-    print(f" [✓] {mod_id}: {len(lista)} sorteos ({ignoradas} líneas ignoradas)")
+    extra = f", {antiguas} del formato antiguo de 4 cifras (no se usan)" if antiguas else ""
+    print(f" [✓] {mod_id}: {len(lista)} sorteos ({ignoradas} líneas inválidas{extra})")
     return lista
 
 
