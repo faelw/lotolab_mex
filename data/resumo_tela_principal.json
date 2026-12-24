@@ -1,6 +1,23 @@
 {
     "MELATE": [
         {
+            "drawNumber": "4308",
+            "drawDate": "2026-12-23",
+            "balls": [
+                "08",
+                "13",
+                "14",
+                "21",
+                "29",
+                "42"
+            ],
+            "bonusBalls": [
+                "15"
+            ],
+            "prizeValue": "55600000",
+            "prizeFormatted": "$55.600.000,00"
+        },
+        {
             "drawNumber": "4307",
             "drawDate": "2026-12-20",
             "balls": [
@@ -152,26 +169,24 @@
             ],
             "prizeValue": "30500000",
             "prizeFormatted": "$30.500.000,00"
-        },
-        {
-            "drawNumber": "4298",
-            "drawDate": "2026-11-29",
-            "balls": [
-                "24",
-                "32",
-                "35",
-                "47",
-                "49",
-                "52"
-            ],
-            "bonusBalls": [
-                "45"
-            ],
-            "prizeValue": "30400000",
-            "prizeFormatted": "$30.400.000,00"
         }
     ],
     "REVANCHA": [
+        {
+            "drawNumber": "4308",
+            "drawDate": "2026-12-23",
+            "balls": [
+                "12",
+                "13",
+                "29",
+                "31",
+                "36",
+                "38"
+            ],
+            "bonusBalls": [],
+            "prizeValue": "43000000",
+            "prizeFormatted": "$43.000.000,00"
+        },
         {
             "drawNumber": "4307",
             "drawDate": "2026-12-20",
@@ -306,24 +321,24 @@
             "bonusBalls": [],
             "prizeValue": "20500000",
             "prizeFormatted": "$20.500.000,00"
-        },
-        {
-            "drawNumber": "4298",
-            "drawDate": "2026-11-29",
-            "balls": [
-                "15",
-                "18",
-                "21",
-                "39",
-                "43",
-                "45"
-            ],
-            "bonusBalls": [],
-            "prizeValue": "20400000",
-            "prizeFormatted": "$20.400.000,00"
         }
     ],
     "REVANCHITA": [
+        {
+            "drawNumber": "4308",
+            "drawDate": "2026-12-23",
+            "balls": [
+                "06",
+                "13",
+                "38",
+                "43",
+                "46",
+                "47"
+            ],
+            "bonusBalls": [],
+            "prizeValue": "10000000",
+            "prizeFormatted": "$10.000.000,00"
+        },
         {
             "drawNumber": "4307",
             "drawDate": "2026-12-20",
@@ -458,21 +473,6 @@
             "bonusBalls": [],
             "prizeValue": "214600000",
             "prizeFormatted": "$214.600.000,00"
-        },
-        {
-            "drawNumber": "4298",
-            "drawDate": "2026-11-29",
-            "balls": [
-                "02",
-                "17",
-                "23",
-                "34",
-                "43",
-                "54"
-            ],
-            "bonusBalls": [],
-            "prizeValue": "212700000",
-            "prizeFormatted": "$212.700.000,00"
         }
     ]
 }
