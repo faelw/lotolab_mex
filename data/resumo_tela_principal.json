@@ -15,7 +15,54 @@
                 "44"
             ],
             "prizeValue": "30000000",
-            "prizeFormatted": "$30.000.000,00"
+            "prizeFormatted": "$30.000.000,00",
+            "premiacoes": [
+                {
+                    "descricao": "6 números naturales",
+                    "ganhadores": 1,
+                    "valorPremio": 65679450.96
+                },
+                {
+                    "descricao": "5 números naturales y el adicional",
+                    "ganhadores": 0,
+                    "valorPremio": 0.0
+                },
+                {
+                    "descricao": "5 números naturales",
+                    "ganhadores": 1,
+                    "valorPremio": 458665.01
+                },
+                {
+                    "descricao": "4 números naturales y el adicional",
+                    "ganhadores": 14,
+                    "valorPremio": 3780.2
+                },
+                {
+                    "descricao": "4 números naturales",
+                    "ganhadores": 247,
+                    "valorPremio": 1356.99
+                },
+                {
+                    "descricao": "3 números naturales y el adicional",
+                    "ganhadores": 529,
+                    "valorPremio": 161.29
+                },
+                {
+                    "descricao": "3 números naturales",
+                    "ganhadores": 6616,
+                    "valorPremio": 43.01
+                },
+                {
+                    "descricao": "2 números naturales y el adicional",
+                    "ganhadores": 6288,
+                    "valorPremio": 32.26
+                },
+                {
+                    "descricao": "2 números naturales",
+                    "ganhadores": 61882,
+                    "valorPremio": 26.88
+                }
+            ]
         },
         {
             "drawNumber": "4311",
@@ -185,7 +232,34 @@
             ],
             "bonusBalls": [],
             "prizeValue": "54000000",
-            "prizeFormatted": "$54.000.000,00"
+            "prizeFormatted": "$54.000.000,00",
+            "premiacoes": [
+                {
+                    "descricao": "6 números naturales",
+                    "ganhadores": 0,
+                    "valorPremio": 0.0
+                },
+                {
+                    "descricao": "5 números naturales",
+                    "ganhadores": 3,
+                    "valorPremio": 130932.4
+                },
+                {
+                    "descricao": "4 números naturales",
+                    "ganhadores": 284,
+                    "valorPremio": 1284.29
+                },
+                {
+                    "descricao": "3 números naturales",
+                    "ganhadores": 6121,
+                    "valorPremio": 26.88
+                },
+                {
+                    "descricao": "2 números naturales",
+                    "ganhadores": 58977,
+                    "valorPremio": 10.75
+                }
+            ]
         },
         {
             "drawNumber": "4311",
@@ -337,7 +411,14 @@
             ],
             "bonusBalls": [],
             "prizeValue": "10400000",
-            "prizeFormatted": "$10.400.000,00"
+            "prizeFormatted": "$10.400.000,00",
+            "premiacoes": [
+                {
+                    "descricao": "6 números naturales",
+                    "ganhadores": 0,
+                    "valorPremio": 0.0
+                }
+            ]
         },
         {
             "drawNumber": "4311",
