@@ -12,12 +12,24 @@ Saídas (pasta data/):
     Mais recente primeiro. Tris: os números são dígitos 0–9 na ordem sorteada.
     Gana Gato: as 8 casas do tabuleiro (F1..F8), cada uma com uma figura de 1 a 5.
   • modulos/resumo_modulos.json → último sorteio de cada módulo (leve, para o Início).
+  • premios.json → premiação por faixa (ganhadores e valor) dos sorteios recentes.
+
+Duas fontes, ambas oficiais: os CSV históricos (completos e com a bolsa, mas só
+atualizam na manhã seguinte) e as páginas /<Jogo>/Resultados (últimos 15 sorteios
+e premiação). Quando os dois têm o sorteio, vale o CSV.
+
+Uso: python scripts/atualiza_melate.py [--solo-paginas]
+  --solo-paginas: não baixa os CSV (rodada leve, para repetir à noite).
+Código de saída: 0 = tudo em dia; 3 = ainda falta algum sorteio de hoje.
 """
 import csv
 import io
 import json
 import os
-from datetime import datetime, timezone
+import re
+import sys
+from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
 
 import requests
 
@@ -27,6 +39,11 @@ HISTORICO_FILE = os.path.join(DATA_DIR, "historico_mexico.json")
 RESUMO_FILE = os.path.join(DATA_DIR, "resumo_tela_principal.json")
 RESUMO_MODULOS_FILE = os.path.join(MOD_DIR, "resumo_modulos.json")
 
+PREMIOS_FILE = os.path.join(DATA_DIR, "premios.json")
+SOLO_PAGINAS = "--solo-paginas" in sys.argv
+PREMIOS_MAX = 400  # sorteios por jogo guardados em premios.json
+
+SITE = "https://www.loterianacional.gob.mx/"
 BASE = "https://www.loterianacional.gob.mx/Documentos/Historicos/"
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
@@ -96,9 +113,191 @@ def inteiro(txt):
         return None
 
 
+def ler_json(caminho, padrao):
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return padrao
+
+
+def gravar(caminho, obj, **kw):
+    """Grava só se o conteúdo mudou (evita commit de megabytes sem novidade)."""
+    novo = json.dumps(obj, ensure_ascii=False, **kw)
+    try:
+        with open(caminho, encoding="utf-8") as f:
+            if f.read() == novo:
+                return False
+    except OSError:
+        pass
+    with open(caminho, "w", encoding="utf-8") as f:
+        f.write(novo)
+    return True
+
+
+# ── Páginas oficiais de resultados ───────────────────────────────────────────
+class _Tabelas(HTMLParser):
+    """Extrai [(título anterior à tabela, [[células], ...]), ...]."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.tabelas, self._titulo, self._buf_titulo = [], "", None
+        self._linhas = self._linha = self._cel = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "table":
+            self._linhas = []
+        elif self._linhas is not None and tag == "tr":
+            self._fecha_linha()
+            self._linha = []
+        elif self._linhas is not None and tag in ("td", "th"):
+            self._fecha_celula()
+            if self._linha is None:
+                self._linha = []
+            self._cel = []
+        elif tag == "br" and self._cel is not None:
+            self._cel.append(" ")
+        elif self._linhas is None and tag in ("h1", "h2", "h3"):
+            self._buf_titulo = []
+
+    def _fecha_celula(self):
+        if self._cel is not None:
+            self._linha.append(" ".join("".join(self._cel).split()))
+            self._cel = None
+
+    def _fecha_linha(self):
+        self._fecha_celula()
+        if self._linha:
+            self._linhas.append(self._linha)
+        self._linha = None
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._linhas is not None:
+            self._fecha_celula()
+        elif tag == "tr" and self._linhas is not None:
+            self._fecha_linha()
+        elif tag == "table" and self._linhas is not None:
+            self._fecha_linha()
+            self.tabelas.append((self._titulo, self._linhas))
+            self._linhas = None
+        elif tag in ("h1", "h2", "h3") and self._buf_titulo is not None:
+            self._titulo = " ".join("".join(self._buf_titulo).split())
+            self._buf_titulo = None
+
+    def handle_data(self, data):
+        if self._cel is not None:
+            # Espaço entre blocos (<p>, <div>) para "4312" não colar em "Fecha".
+            self._cel.append(data + " ")
+        elif self._buf_titulo is not None:
+            self._buf_titulo.append(data)
+
+
+def _dinheiro(txt):
+    t = re.sub(r"[^0-9.]", "", txt or "")
+    try:
+        return round(float(t), 2)
+    except ValueError:
+        return None
+
+
+def _conta(txt):
+    t = re.sub(r"[^0-9]", "", txt or "")
+    return int(t) if t else None
+
+
+def ler_pagina(html):
+    """Devolve {"sorteos": {título: [[concurso, fecha, [números], adicional, mult], ...]},
+                "premios": {título: [concurso, [[faixa, ganhadores, valor], ...]]}}."""
+    p = _Tabelas()
+    p.feed(html)
+    p.close()
+    sorteos, premios = {}, {}
+    for titulo, linhas in p.tabelas:
+        if not linhas:
+            continue
+        cab = " ".join(linhas[0])
+        m = re.search(r"Sorteo:\s*(\d+)", cab)
+        if m:
+            faixas = []
+            for lin in linhas[1:]:
+                # "1er." | "6 números naturales" | "1" | "$65,679,450.96"
+                if len(lin) == 4 and re.match(r"^\d+(er|do|to|mo|vo|no)\.?$", lin[0]) and "$" in lin[3]:
+                    faixas.append([lin[1], _conta(lin[2]), _dinheiro(lin[3])])
+            if faixas:
+                premios[titulo] = [int(m.group(1)), faixas]
+            continue
+        if linhas[0][0].strip().lower() != "sorteo":
+            continue
+        lista = []
+        for lin in linhas[1:]:
+            if len(lin) < 3 or not lin[0].isdigit():
+                continue
+            comb = lin[2]
+            extra = None
+            if "-" in comb:
+                comb, _, ad = comb.partition("-")
+                extra = inteiro(ad)
+            comb = comb.strip()
+            nums = [int(c) for c in comb] if comb.isdigit() else [int(x) for x in re.findall(r"\d+", comb)]
+            mult = lin[3].strip().upper() if len(lin) > 3 else None
+            lista.append([int(lin[0]), data_iso(lin[1]), nums, extra, "SI" if mult in ("SI", "SÍ") else None])
+        sorteos[titulo] = lista
+    return {"sorteos": sorteos, "premios": premios}
+
+
+def baixar_pagina(jogo):
+    r = requests.get(f"{SITE}{jogo}/Resultados", headers=HEADERS, timeout=40)
+    r.raise_for_status()
+    r.encoding = r.encoding if r.encoding and r.encoding.lower() != "iso-8859-1" else "utf-8"
+    return ler_pagina(r.text)
+
+
+def pagina(jogo):
+    try:
+        return baixar_pagina(jogo)
+    except Exception as e:
+        print(f" [!] página {jogo}: {e} — sigo solo con el CSV")
+        return {"sorteos": {}, "premios": {}}
+
+
+def completar_com_pagina(banco, pag):
+    """Junta ao banco (Melate/Revancha/Revanchita) os sorteios que só a página tem."""
+    for nome, lista in banco.items():
+        da_pagina = pag["sorteos"].get(f"Histórico {nome.capitalize()}", [])
+        tem = {d["drawNumber"] for d in lista}
+        ultimo = max((int(x) for x in tem), default=0)
+        for concurso, fecha, nums, extra, _ in sorted(da_pagina):
+            ok = len(set(nums)) == 6 and all(1 <= n <= 56 for n in nums)
+            # Só em sequência: um buraco estragaria as contas de atraso do app.
+            if str(concurso) in tem or concurso != ultimo + 1 or not ok:
+                continue
+            lista.insert(0, {
+                "drawNumber": str(concurso),
+                "drawDate": fecha,
+                "balls": [str(n).zfill(2) for n in sorted(nums)],
+                "bonusBalls": [str(extra).zfill(2)] if extra else [],
+                "prizeValue": "",  # a bolsa seguinte só vem no CSV
+            })
+            ultimo = concurso
+            print(f" [+] {nome} {concurso}: llegó por la página oficial, antes que el CSV")
+
+
+def guardar_premios(premios, chave, pag, titulo=None):
+    achado = pag["premios"].get(titulo) if titulo else next(iter(pag["premios"].values()), None)
+    if not achado:
+        return
+    concurso, faixas = achado
+    jogo = premios.setdefault(chave, {})
+    jogo[str(concurso)] = faixas
+    for velho in sorted(jogo, key=int, reverse=True)[PREMIOS_MAX:]:
+        del jogo[velho]
+
+
 # ── Jogos antigos (formato que o app já lê) ──────────────────────────────────
 def coletar_jogos_atuais():
     banco = {}
+    if SOLO_PAGINAS:
+        return banco  # rodar() completa com o arquivo anterior
     for nome, cfg in GAMES_CONFIG.items():
         try:
             texto = baixar_texto(cfg["url"])
@@ -130,27 +329,32 @@ def coletar_jogos_atuais():
     return banco
 
 
-def salvar_jogos_atuais(banco):
-    if not banco:
+def salvar_jogos_atuais(banco, premios):
+    # Um CSV fora do ar não pode apagar o jogo do arquivo: mantém o que havia.
+    anterior = ler_json(HISTORICO_FILE, {})
+    completo = {nome: banco.get(nome) or anterior.get(nome) for nome in GAMES_CONFIG}
+    completo = {k: v for k, v in completo.items() if v}
+    if not completo:
         return
-    with open(HISTORICO_FILE, "w", encoding="utf-8") as f:
-        json.dump(banco, f, indent=4, ensure_ascii=False)
     resumo = {}
-    for nome, lista in banco.items():
-        resumo[nome] = [
-            {
+    for nome, lista in completo.items():
+        resumo[nome] = []
+        for d in lista[:10]:
+            item = {
                 "drawNumber": d["drawNumber"],
                 "drawDate": d["drawDate"],
                 "balls": d["balls"],
                 "bonusBalls": d["bonusBalls"],
                 "prizeValue": d["prizeValue"],
-                "prizeFormatted": f"${formatar_moeda(d['prizeValue'])}",
+                "prizeFormatted": f"${formatar_moeda(d['prizeValue'])}" if d["prizeValue"] else "",
             }
-            for d in lista[:10]
-        ]
-    with open(RESUMO_FILE, "w", encoding="utf-8") as f:
-        json.dump(resumo, f, indent=4, ensure_ascii=False)
-    print(f" [✓] {HISTORICO_FILE} e {RESUMO_FILE} atualizados")
+            faixas = premios.get(nome, {}).get(d["drawNumber"])
+            if faixas:
+                item["premiacoes"] = [{"descricao": f[0], "ganhadores": f[1], "valorPremio": f[2]} for f in faixas]
+            resumo[nome].append(item)
+    gravar(HISTORICO_FILE, completo, indent=4)
+    gravar(RESUMO_FILE, resumo, indent=4)
+    print(f" [✓] {HISTORICO_FILE} e {RESUMO_FILE} al día")
 
 
 # ── Módulos novos ────────────────────────────────────────────────────────────
@@ -205,34 +409,111 @@ def coletar_modulo(mod_id, cfg):
     return lista
 
 
-def salvar_modulos():
+PAGINAS_MODULOS = {
+    "melate_retro": "MelateRetro",
+    "chispazo": "Chispazo",
+    "tris": "Tris",
+    "gana_gato": "GanaGato",
+}
+
+
+def completar_modulo(mod_id, cfg, lista, pag):
+    """Acrescenta os sorteios que já estão na página e ainda não no CSV."""
+    da_pagina = next(iter(pag["sorteos"].values()), [])
+    ultimo = lista[0][0] if lista else 0
+    for concurso, fecha, nums, extra, mult in sorted(da_pagina):
+        if concurso != ultimo + 1 or not linha_valida(nums, cfg):
+            continue
+        lista.insert(0, [concurso, fecha, nums, extra, None, mult])
+        ultimo = concurso
+        print(f" [+] {mod_id} {concurso}: llegó por la página oficial, antes que el CSV")
+    return lista
+
+
+def salvar_modulos(premios):
     os.makedirs(MOD_DIR, exist_ok=True)
     agora = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    velho = ler_json(RESUMO_MODULOS_FILE, {})
     resumo = {"updated": agora}
     for mod_id, cfg in MODULES.items():
-        try:
-            lista = coletar_modulo(mod_id, cfg)
-        except Exception as e:
-            print(f" [!] {mod_id}: {e} — mantengo el archivo anterior")
-            continue
-        if not lista:
-            print(f" [!] {mod_id}: ningún sorteo válido — mantengo el archivo anterior")
-            continue
         destino = os.path.join(MOD_DIR, f"{mod_id}.json")
-        with open(destino, "w", encoding="utf-8") as f:
+        anterior = ler_json(destino, {})
+        try:
+            lista = list(anterior.get("draws") or []) if SOLO_PAGINAS else coletar_modulo(mod_id, cfg)
+        except Exception as e:
+            print(f" [!] {mod_id}: {e} — uso el archivo anterior")
+            lista = anterior.get("draws") or []
+        pag = pagina(PAGINAS_MODULOS[mod_id])
+        lista = completar_modulo(mod_id, cfg, lista, pag)
+        guardar_premios(premios, mod_id, pag)
+        if not lista:
+            continue
+        if anterior.get("draws") != lista:
             # Compacto (sem indentação): o Tris tem dezenas de milhares de sorteios.
-            json.dump({"id": mod_id, "updated": agora, "count": len(lista), "draws": lista}, f,
-                      ensure_ascii=False, separators=(",", ":"))
+            gravar(destino, {"id": mod_id, "updated": agora, "count": len(lista), "draws": lista}, separators=(",", ":"))
         resumo[mod_id] = lista[:10]
-    with open(RESUMO_MODULOS_FILE, "w", encoding="utf-8") as f:
-        json.dump(resumo, f, ensure_ascii=False, separators=(",", ":"))
-    print(f" [✓] {RESUMO_MODULOS_FILE} atualizado")
+    resumo["premios"] = {
+        m: {c: premios[m][c] for c in sorted(premios[m], key=int, reverse=True)[:10]} for m in MODULES if premios.get(m)
+    }
+    if {k: v for k, v in velho.items() if k != "updated"} != {k: v for k, v in resumo.items() if k != "updated"}:
+        gravar(RESUMO_MODULOS_FILE, resumo, separators=(",", ":"))
+        print(f" [✓] {RESUMO_MODULOS_FILE} actualizado")
+
+
+# ── Espera do sorteio do dia ─────────────────────────────────────────────────
+def falta_sorteo(agora_mx):
+    """True se, pelo horário do México, já devia haver um sorteio que não temos."""
+    modulos = ler_json(RESUMO_MODULOS_FILE, {})
+    melate = ler_json(RESUMO_FILE, {}).get("MELATE", [])
+    hoje = agora_mx.date().isoformat()
+    dia = agora_mx.weekday()  # segunda = 0
+    agenda = {
+        "tris": (13, 15, 17, 19, 21),
+        "chispazo": (15, 21),
+        "melate_retro": (21,) if dia in (1, 5) else (),
+        "gana_gato": (21,) if dia in (1, 3, 5) else (),
+        "MELATE": (21,) if dia in (2, 4, 6) else (),
+    }
+    falta = False
+    for jogo, horas in agenda.items():
+        ja_saiu = sum(1 for h in horas if (agora_mx.hour, agora_mx.minute) >= (h, 15))
+        temos = (sum(1 for d in melate if d.get("drawDate") == hoje) if jogo == "MELATE"
+                 else sum(1 for d in modulos.get(jogo, []) if d[1] == hoje))
+        if temos < ja_saiu:
+            print(f" … {jogo}: {temos} de {ja_saiu} sorteos de hoy")
+            falta = True
+    return falta
+
+
+def rodar():
+    os.makedirs(DATA_DIR, exist_ok=True)
+    premios = ler_json(PREMIOS_FILE, {})
+    print("=== Melate / Revancha / Revanchita ===")
+    banco = coletar_jogos_atuais()
+    anterior = ler_json(HISTORICO_FILE, {})
+    for nome in GAMES_CONFIG:
+        if not banco.get(nome) and anterior.get(nome):
+            banco[nome] = anterior[nome]
+    pag = pagina("Melate")
+    completar_com_pagina(banco, pag)
+    for nome in GAMES_CONFIG:
+        guardar_premios(premios, nome, pag, titulo=nome.capitalize())
+    salvar_jogos_atuais(banco, premios)
+    print("\n=== Módulos: Melate Retro, Chispazo, Tris, Gana Gato ===")
+    salvar_modulos(premios)
+    if premios:
+        gravar(PREMIOS_FILE, premios, separators=(",", ":"))
+
+
+def main():
+    rodar()
+    agora_mx = datetime.now(timezone.utc) - timedelta(hours=6)
+    if falta_sorteo(agora_mx):
+        print("\n⏳ Todavía falta algún sorteo de hoy en la fuente oficial.")
+        return 3
+    print("\n🚀 Datos actualizados desde la fuente oficial.")
+    return 0
 
 
 if __name__ == "__main__":
-    os.makedirs(DATA_DIR, exist_ok=True)
-    print("=== Melate / Revancha / Revanchita ===")
-    salvar_jogos_atuais(coletar_jogos_atuais())
-    print("\n=== Módulos: Melate Retro, Chispazo, Tris, Gana Gato ===")
-    salvar_modulos()
-    print("\n🚀 Datos actualizados desde la fuente oficial.")
+    sys.exit(main())

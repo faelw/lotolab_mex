@@ -2,11 +2,14 @@ name: Atualizar Resultados Melate
 
 on:
   schedule:
-    # Horários em UTC (México = UTC−6). ~40 min depois de cada sorteio:
-    # 13h, 15h, 17h, 19h e 21h no México → 19, 21, 23, 01, 03 UTC.
-    - cron: '40 19,21,23,1,3 * * *'
-    # Repescagem: caso o CSV oficial demore para atualizar depois das 21h.
-    - cron: '30 5,13 * * *'
+    # Horários em UTC (México = UTC−6, sem horário de verão). O GitHub atrasa
+    # horas ou pula execuções agendadas, sobretudo de madrugada. Por isso a
+    # rodada que começa depois das 18 h do México fica de plantão até o sorteio
+    # das 21 h (ver scripts/rodada.sh).
+    - cron: '23 19,21,22 * * *'       # tarde: Tris e Chispazo
+    - cron: '13,43 23,0,1,2 * * *'    # noite: basta uma destas começar
+    - cron: '23 3,6 * * *'            # reforço
+    - cron: '23 12,13,15 * * *'       # manhã: CSV oficial com as bolsas
   workflow_dispatch:
 
 # Evita duas execuções ao mesmo tempo brigando no push.
@@ -20,6 +23,7 @@ permissions:
 jobs:
   scraper_melate:
     runs-on: ubuntu-latest
+    timeout-minutes: 350
 
     steps:
       - name: 📥 Clonar Repositório
@@ -35,18 +39,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install requests
 
-      - name: 🚀 Executar Script
-        run: python scripts/atualiza_melate.py
-
-      - name: Commit e push dos dados
+      - name: 🚀 Coletar e gravar
         run: |
           git config --global user.name "github-actions[bot]"
           git config --global user.email "41898299+github-actions[bot]@users.noreply.github.com"
-          git add data/
-          if git diff --cached --quiet; then
-            echo "Sem mudanças nos dados."
-          else
-            git commit -m "Atualiza resultados $(date -u +'%Y-%m-%d %H:%M')"
-            git pull --rebase origin main
-            git push
-          fi
+          bash scripts/rodada.sh
+        env:
+          RAMO: ${{ github.ref_name }}
