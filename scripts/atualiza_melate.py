@@ -260,10 +260,27 @@ def pagina(jogo):
         return {"sorteos": {}, "premios": {}}
 
 
+def conferir_pagina(nome, da_pagina, csv):
+    """Compara os últimos 15 da página com o histórico (csv: {concurso: (números, adicional)}).
+    Se a página mudar de formato, o aviso aparece aqui em vez de falhar calada."""
+    comuns = [x for x in da_pagina if x[0] in csv]
+    difer = [x[0] for x in comuns if (list(x[2]), x[3]) != csv[x[0]]]
+    if not da_pagina:
+        print(f" [!] página {nome}: no encontré sorteos — ¿cambió el formato?")
+    elif difer:
+        print(f" [!] página {nome}: difiere del CSV en {difer}")
+    else:
+        print(f" [✓] página {nome}: {len(da_pagina)} sorteos leídos, {len(comuns)} iguales al historial")
+
+
 def completar_com_pagina(banco, pag):
     """Junta ao banco (Melate/Revancha/Revanchita) os sorteios que só a página tem."""
     for nome, lista in banco.items():
         da_pagina = pag["sorteos"].get(f"Histórico {nome.capitalize()}", [])
+        conferir_pagina(nome, da_pagina, {
+            int(d["drawNumber"]): ([int(b) for b in d["balls"]], int(d["bonusBalls"][0]) if d["bonusBalls"] else None)
+            for d in lista[:30]
+        })
         tem = {d["drawNumber"] for d in lista}
         ultimo = max((int(x) for x in tem), default=0)
         for concurso, fecha, nums, extra, _ in sorted(da_pagina):
@@ -420,6 +437,7 @@ PAGINAS_MODULOS = {
 def completar_modulo(mod_id, cfg, lista, pag):
     """Acrescenta os sorteios que já estão na página e ainda não no CSV."""
     da_pagina = next(iter(pag["sorteos"].values()), [])
+    conferir_pagina(mod_id, da_pagina, {d[0]: (d[2], d[3]) for d in lista[:30]})
     ultimo = lista[0][0] if lista else 0
     for concurso, fecha, nums, extra, mult in sorted(da_pagina):
         if concurso != ultimo + 1 or not linha_valida(nums, cfg):
