@@ -1,6 +1,22 @@
 {
     "MELATE": [
         {
+            "drawNumber": "4312",
+            "drawDate": "2027-01-01",
+            "balls": [
+                "16",
+                "22",
+                "26",
+                "31",
+                "39",
+                "53"
+            ],
+            "bonusBalls": [
+                "44"
+            ],
+            "prizeValue": "30000000"
+        },
+        {
             "drawNumber": "4311",
             "drawDate": "2026-12-30",
             "balls": [
@@ -68979,6 +68995,20 @@
     ],
     "REVANCHA": [
         {
+            "drawNumber": "4312",
+            "drawDate": "2027-01-01",
+            "balls": [
+                "15",
+                "16",
+                "32",
+                "38",
+                "47",
+                "49"
+            ],
+            "bonusBalls": [],
+            "prizeValue": "54000000"
+        },
+        {
             "drawNumber": "4311",
             "drawDate": "2026-12-30",
             "balls": [
@@ -115222,6 +115252,20 @@
         }
     ],
     "REVANCHITA": [
+        {
+            "drawNumber": "4312",
+            "drawDate": "2027-01-01",
+            "balls": [
+                "07",
+                "13",
+                "18",
+                "25",
+                "34",
+                "40"
+            ],
+            "bonusBalls": [],
+            "prizeValue": "10400000"
+        },
         {
             "drawNumber": "4311",
             "drawDate": "2026-12-30",
